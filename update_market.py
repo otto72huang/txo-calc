@@ -102,7 +102,14 @@ def futures(day):
 
 
 def taiex(day):
-    j = get(f"https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date={day:%Y%m%d}&response=json").json()
+    r = get(f"https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date={day:%Y%m%d}&response=json")
+    try:
+        j = r.json()
+    except ValueError:
+        print("TWSE returned non-JSON:", r.status_code, r.text[:300])
+        return None
+    if not j.get("data"):
+        print("TWSE returned no data:", str(j)[:300])
     best = None
     for row in j.get("data", []):
         y, m, d = (int(x) for x in row[0].split("/"))
@@ -122,7 +129,8 @@ def main():
         "margin": margins(),
         "chain": chain(rows),
     }
-    assert data["index"] and data["chain"], "incomplete data, market.json not written"
+    assert data["chain"], f"no TXO settlement rows for {day} ({len(rows)} raw rows), market.js not written"
+    assert data["index"], f"no TAIEX close for {day} from TWSE, market.js not written"
     # a script file (not fetched JSON) so the page also works when opened straight from disk
     p = OUT / "market.js"
     p.write_text("window.MARKET=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
