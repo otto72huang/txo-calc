@@ -1,0 +1,41 @@
+name: Update market data
+
+on:
+  schedule:
+    # 15:40 and 17:40 Taipei on weekdays; the second run covers a late TAIFEX publish or a dropped GitHub cron
+    - cron: "40 7 * * 1-5"
+    - cron: "40 9 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-market
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: node test_calc.js
+      - run: python update_market.py .
+      - name: Commit if the data changed
+        run: |
+          # market.js always carries a fresh "generated" stamp, so compare the trade date instead
+          old=$(git show HEAD:market.js | grep -o '"tradeDate": *"[^"]*"')
+          new=$(grep -o '"tradeDate": *"[^"]*"' market.js)
+          if [ "$old" = "$new" ]; then echo "no new trade date ($new)"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add market.js
+          git commit -m "Update market data $(date +%F)"
+          git push

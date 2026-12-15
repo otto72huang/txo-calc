@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台指選擇權試算</title>
+<meta name="claude:search" content="台指選擇權（TXO）多腳策略試算工具，每日自動帶入期交所盤後結算價與保證金公告。從十張附損益形狀的策略卡片挑一個，或自己組合買賣權，立即算出依期交所組合規則的保證金、到期與到期前損益曲線、損益兩平點、隱含波動率與 Greeks。白底配群青色頁首，滑過損益圖可看任一指數下的損益。也可稱為選擇權策略計算機、保證金試算、選擇權損益圖。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif+TC:wght@600&family=Spectral:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5f6170,#a0a3b8);--line:light-dark(#e3e5ec,#272a3c);--panel:light-dark(#f4f5f9,#151727);--acc:light-dark(#1d2bd8,#8d96ff);--accbg:light-dark(#eceefe,#1c2150);--up:light-dark(#d92d20,#ff6b5e);--down:light-dark(#0b8a4a,#3fcf83);--head:light-dark(#1d2bd8,#161c7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Spectral,"Noto Serif TC",serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px)}
+h2{font-size:clamp(22px,2.6vw,28px)}
+h3{font-size:16px;margin:0 0 4px}
+.sub{color:var(--mute);margin:6px 0 18px;font-size:15px}
+header{background:var(--head);color:#fff}
+header .sub{color:#dfe2ff;margin-bottom:0;max-width:62ch;font-size:16px}
+.stats{display:flex;flex-wrap:wrap;gap:12px 40px;margin-top:22px;padding-top:18px;border-top:1px solid #ffffff38}
+.stats div{display:grid}
+.stats span{font-size:13px;color:#cdd1ff}
+.stats b{font-size:20px;font-weight:600}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+label,.lab{font-size:13px;color:var(--mute);font-weight:500}
+select,input[type=number]{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);width:100%}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
+.strats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.strat{display:grid;gap:2px;align-content:start;text-align:left;padding:10px 12px 12px;border-radius:14px;font-weight:400}
+.strat svg{width:100%;height:40px;margin-bottom:6px}
+.strat b{font-size:15px;font-weight:600}
+.strat span{font-size:13px;color:var(--mute);line-height:1.4}
+.strat:hover{border-color:var(--acc)}
+.strat[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--accbg)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:clamp(24px,3vw,36px)}
+.res{position:sticky;top:12px;background:var(--panel);border-radius:20px;padding:clamp(16px,2.4vw,28px)}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.res{position:static}}
+.bar-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.bar-h h2{margin-right:auto}
+.leg{border:1px solid var(--line);border-radius:16px;padding:12px 14px 14px;margin-bottom:10px}
+.lh{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.lh b{font-weight:600}
+.lh .m{color:var(--mute);font-size:14px}
+.tag{font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;color:var(--bg)}
+.tag.buy{background:var(--up)}.tag.sell{background:var(--down)}
+.x{margin-left:auto;border:0;min-width:44px;padding:0;font-size:22px;color:var(--mute);background:transparent}
+.lf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;margin-top:12px}
+.f{display:grid;gap:4px;align-content:start}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-weight:500;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0003;font-weight:600}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.step button{border:0;border-radius:0;background:transparent;min-height:42px;padding:0;font-size:20px;color:var(--acc)}
+.step select,.step input{border:0;border-radius:0;background:transparent;min-height:42px;text-align:center;text-align-last:center;padding:6px 2px}
+details{margin-top:16px;border-top:1px solid var(--line)}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:500}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;padding-bottom:8px}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px;color:var(--ink);font-weight:400}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 20px}
+@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fig .k{font-size:13px;color:var(--mute)}
+.fig .v{font-size:clamp(21px,2.4vw,28px);font-weight:600;line-height:1.2;letter-spacing:-.01em}
+.fig .v.sm{font-size:clamp(17px,1.8vw,21px)}
+.fig .s{font-size:13px;color:var(--mute)}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.cw{position:relative;margin-top:20px}
+#chart{width:100%;height:clamp(260px,30vw,360px);display:block;touch-action:pan-y;cursor:crosshair}
+#tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.6;box-shadow:0 8px 24px #0002;display:none;white-space:nowrap}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px;margin-top:14px}
+.sl label{display:flex;justify-content:space-between;gap:8px}
+.sl label b{color:var(--ink);font-weight:600}
+.empty{padding:48px 8px;text-align:center;color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:36px 56px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mrow .d{grid-column:1/-1;font-size:14px;color:var(--mute)}
+.mbar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--panel);margin-top:6px;overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding-top:14px}
+.tot b{font-size:28px;font-weight:600}
+.gk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g{background:var(--panel);border-radius:16px;padding:14px 16px}
+.g .n{font-size:13px;color:var(--mute)}
+.g .v{font-size:24px;font-weight:600;line-height:1.3}
+.g p{margin:4px 0 0;font-size:13px;color:var(--mute);line-height:1.45}
+.sc{display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr);gap:0 16px;align-items:center}
+.sc>div{padding:9px 0;border-bottom:1px solid var(--line)}
+.sc .h{font-size:13px;color:var(--mute);padding-top:0}
+.sc .now{font-weight:600}
+.cell b{display:block;font-size:14px;font-weight:600}
+.trk{position:relative;height:8px;margin-top:4px;background:var(--panel);border-radius:4px}
+.trk i{position:absolute;top:0;bottom:0;border-radius:4px}
+.trk::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
+@media(max-width:520px){.sc{gap:0 10px}.cell b{font-size:13px}}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px 36px;margin-top:16px}
+.notes p{margin:0;color:var(--mute);font-size:15px}
+.warn{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--mute);margin-top:28px}
+#err{display:none;padding:16px;border:2px solid var(--up);border-radius:12px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>台指選擇權試算</h1>
+  <p class="sub">挑一個策略，或自己組合買賣權，立刻看到要準備多少保證金、最多賺賠多少、指數到哪裡開始賠錢。價格與保證金每天盤後自動從期交所更新。</p>
+  <div class="stats" id="stats"></div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <p id="err">讀不到行情資料（market.js）。請先執行 python update_market.py，再重新開啟本頁。</p>
+  <div id="app">
+    <h2>選一個策略開始</h2>
+    <p class="sub">卡片上的線是到期損益的形狀：線在中線之上是賺，之下是賠。</p>
+    <div class="strats" id="presets"></div>
+
+    <div class="grid">
+      <section>
+        <div class="bar-h"><h2>你的部位</h2><button type="button" id="undo" disabled>復原</button><button type="button" id="clear">清空</button><button type="button" class="main" id="add">＋ 加一腳</button></div>
+        <div id="legs"></div>
+        <p class="hint">權利金預設為最近交易日的結算價，可改成你的實際成交價。</p>
+        <details>
+          <summary>保證金等級、手續費與交易稅</summary>
+          <div class="row">
+            <div class="f"><label for="level">保證金等級</label><select id="level"><option value="init">原始保證金</option><option value="maint">維持保證金</option><option value="clear">結算保證金</option></select></div>
+            <div class="f"><label for="fee">手續費（元／口）</label><input type="number" id="fee" min="0" step="1" inputmode="decimal"></div>
+            <div class="f"><label for="tax">交易稅率</label><input type="number" id="tax" min="0" step="0.0001" inputmode="decimal"></div>
+            <div class="f"><span class="lab">賣出跨式／勒式</span><label class="chk"><input type="checkbox" id="usec">適用 C 值減收</label></div>
+          </div>
+        </details>
+      </section>
+
+      <section class="res" aria-live="polite">
+        <div class="figs" id="figs"></div>
+        <div class="cw"><svg id="chart" role="img" aria-label="損益圖"></svg><div id="tip"></div></div>
+        <div class="sl">
+          <div class="f"><label for="days">往後幾天 <b id="daysv"></b></label><input type="range" id="days" min="0" step="1"></div>
+          <div class="f"><label for="ivs">IV 變動 <b id="ivsv"></b></label><input type="range" id="ivs" min="-15" max="15" step="1"></div>
+        </div>
+        <p class="hint" id="cap"></p>
+      </section>
+    </div>
+  </div>
+</div></main>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+  <div><h2>保證金怎麼算出來</h2><p class="sub">依期交所組合規則逐口配對，先配價差，再配跨式或勒式，其餘以單一部位計。</p><div id="mlist"></div></div>
+  <div><h2>部位風險</h2><p class="sub">以目前指數、T+天數與 IV 設定估算。</p><div class="gk" id="greeks"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>指數漲跌時的損益</h2>
+  <p class="sub">條狀往右是賺、往左是賠，長度以本表最大金額為準。</p>
+  <div class="sc" id="tb"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>怎麼算的</h2>
+  <div class="notes">
+    <div><h3>資料來源</h3><p>臺灣期貨交易所每日行情下載的 TXO 結算價、保證金一覽表的 A、B、C 值與臺股期貨保證金，以及證交所加權指數收盤價。每個交易日盤後自動抓取。</p></div>
+    <div><h3>單一賣方保證金</h3><p>權利金市值 + max(A 值 − 價外值, B 值)。價外值：買權 max(履約價 − 指數, 0) × 50，賣權 max(指數 − 履約價, 0) × 50。買方不收保證金。</p></div>
+    <div><h3>組合保證金</h3><p>同到期的貸方價差收履約價差 × 50，借方價差不收；時間價差收 max(臺股期貨保證金 × 10%, 2 × 權利金差 × 50)；賣出跨式或勒式收 max(兩邊保證金) + 較低方權利金市值 + C 值。組合比分開計收低時才採用。</p></div>
+    <div><h3>到期前損益與 Greeks</h3><p>以 Black-76 模型評價。各到期序列的遠期價由買賣權結算價最接近的履約價，以買賣權平價推得；IV 用價外那一邊的結算價反推，利率視為 0。指數變動時，各序列遠期價與現貨的點數差固定。</p></div>
+  </div>
+  <p class="warn">僅供教育試算，不是投資建議，也不保證與期貨商實際收取金額相同。模型未計入股利、利率、流動性與滑價；到期前曲線假設 IV 只依你設定的幅度平移。</p>
+</div></section>
+
+<script src="market.js"></script>
+<script>
+{
+// calc-start
+const PV = 50, YR = 365 * 864e5;
+const npdf = x => 0.3989422804014327 * Math.exp(-(x ** 2) / 2);
+function N(x) { // standard normal CDF, Abramowitz-Stegun 26.2.17
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const p = npdf(x) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x > 0 ? 1 - p : p;
+}
+function b76(type, F, K, T, v) {
+  if (!(T > 0) || !(v > 0)) {
+    const itm = type === 'c' ? F > K : F < K;
+    return { px: type === 'c' ? Math.max(F - K, 0) : Math.max(K - F, 0), delta: itm ? (type === 'c' ? 1 : -1) : 0, gamma: 0, theta: 0, vega: 0 };
+  }
+  const sq = v * Math.sqrt(T), d1 = (Math.log(F / K) + sq * sq / 2) / sq, d2 = d1 - sq;
+  return {
+    px: type === 'c' ? F * N(d1) - K * N(d2) : K * N(-d2) - F * N(-d1),
+    delta: type === 'c' ? N(d1) : N(d1) - 1,
+    gamma: npdf(d1) / (F * sq),
+    theta: -F * npdf(d1) * v / (2 * Math.sqrt(T)) / 365, // points per calendar day
+    vega: F * npdf(d1) * Math.sqrt(T) / 100              // points per 1 vol point
+  };
+}
+function impliedVol(type, F, K, T, price) {
+  const intr = type === 'c' ? Math.max(F - K, 0) : Math.max(K - F, 0);
+  if (!(T > 0) || !(price > intr)) return null;
+  let lo = 0.001, hi = 5;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (b76(type, F, K, T, m).px > price) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+// one short lot alone: premium market value + max(A - OTM amount, B)
+function single(u, S, mv) {
+  const otm = (u.type === 'c' ? Math.max(u.k - S, 0) : Math.max(S - u.k, 0)) * PV;
+  return u.px * PV + Math.max(mv.A - otm, mv.B);
+}
+// TAIFEX combination margin, paired lot by lot. legs: {side,type,exp,expiry,k,q,px}; mv: {A,B,C,TX}
+// shortcut: greedy pairing (spreads first, then straddle/strangle) can miss the global minimum on unusual mixes; fine for standard strategies.
+function margin(legs, S, mv, useC) {
+  const sh = [], lg = [], items = [];
+  for (const l of legs) for (let i = 0; i < l.q; i++) (l.side === 'sell' ? sh : lg).push(Object.assign({}, l));
+  for (const s of sh) s.m = single(s, S, mv);
+  sh.sort((a, b) => b.m - a.m);
+  for (const s of sh) {
+    let best = null;
+    lg.forEach((l, i) => {
+      if (l.used || l.type !== s.type) return;
+      let m, kind;
+      if (l.exp === s.exp) { // vertical: debit spread free, credit spread = strike gap
+        const debit = s.type === 'c' ? l.k < s.k : l.k > s.k;
+        m = debit ? 0 : Math.abs(l.k - s.k) * PV; kind = debit ? '借方價差' : '貸方價差';
+      } else if (l.expiry > s.expiry) { m = Math.max(mv.TX * 0.1, 2 * Math.abs(s.px - l.px) * PV); kind = '時間價差'; }
+      else return;
+      if (m < s.m && (!best || m < best.m)) best = { i, m, kind };
+    });
+    if (best) { lg[best.i].used = s.used = true; items.push({ kind: best.kind, legs: [s, lg[best.i]], m: best.m }); }
+  }
+  const left = sh.filter(u => !u.used);
+  if (useC) for (const c of left.filter(u => u.type === 'c')) {
+    const p = left.find(u => u.type === 'p' && !u.used && u.exp === c.exp);
+    if (!p) continue;
+    const [hi, lo] = c.m >= p.m ? [c, p] : [p, c];
+    const m = hi.m + lo.px * PV + mv.C;
+    if (m < c.m + p.m) { c.used = p.used = true; items.push({ kind: c.k === p.k ? '賣出跨式' : '賣出勒式', legs: [c, p], m }); }
+  }
+  for (const s of sh) if (!s.used) items.push({ kind: '單一賣方', legs: [s], m: s.m });
+  return { total: items.reduce((a, b) => a + b.m, 0), items };
+}
+// calc-end
+
+const M = window.MARKET;
+const $ = id => document.getElementById(id);
+if (!M) { $('err').style.display = 'block'; $('app').style.display = 'none'; }
+else {
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nf = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 });
+const money = v => Math.abs(v) === Infinity ? '無上限' : (v < -0.5 ? '−' : '') + 'NT$' + nf.format(Math.abs(v));
+const signed = v => (v > 0.5 && v !== Infinity ? '+' : '') + money(v);
+const sgn = v => v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '';
+const pct = d => Math.abs(d) < 5e-4 ? '目前' : (d > 0 ? '+' : '−') + Math.abs(d * 100).toFixed(1) + '%';
+const S0 = M.index.close;
+const [ty, tm, td] = M.tradeDate.split('-').map(Number);
+const T0 = new Date(ty, tm - 1, td, 13, 45).getTime();
+const expTime = s => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), 13, 30).getTime();
+const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const CH = {};
+for (const e of M.chain) {
+  const T = (expTime(e.expiry) - T0) / YR;
+  const atm = e.strikes.reduce((a, b) => Math.abs(b.c - b.p) < Math.abs(a.c - a.p) ? b : a);
+  const F = atm.k + atm.c - atm.p, byK = {};
+  for (const s of e.strikes) { const t = s.k >= F ? 'c' : 'p'; byK[s.k] = { c: s.c, p: s.p, iv: impliedVol(t, F, s.k, T, s[t]) }; }
+  CH[e.code] = { ...e, T, F, basis: F - S0, byK, ks: e.strikes.filter(s => Math.abs(s.k - F) < F * 0.15).map(s => s.k), atmIv: byK[atm.k].iv || 0.2 };
+}
+const codes = M.chain.map(e => e.code);
+const snap = (code, k) => CH[code].ks.reduce((a, b) => Math.abs(b - k) < Math.abs(a - k) ? b : a);
+const legIv = l => (CH[l.exp].byK[l.k] && CH[l.exp].byK[l.k].iv) || CH[l.exp].atmIv;
+const marketPx = l => (CH[l.exp].byK[l.k] || {})[l.type];
+const lv = () => $('level').value;
+const mvals = () => ({ A: M.margin.A[lv()], B: M.margin.B[lv()], C: M.margin.C[lv()], TX: M.margin.TX[lv()] });
+const monthly = codes.find(c => /^\d{6}$/.test(c) && CH[c].T * 365 >= 10) || codes[0];
+
+const PRESETS = [
+  ['買進買權', '看漲，最多賠權利金', e => [['buy', 'c', e, 0, 1]]],
+  ['買進賣權', '看跌，最多賠權利金', e => [['buy', 'p', e, 0, 1]]],
+  ['賣出賣權', '看不跌，先收權利金', e => [['sell', 'p', e, -800, 1]]],
+  ['多頭價差', '溫和看漲，賺賠都有限', e => [['buy', 'c', e, 0, 1], ['sell', 'c', e, 500, 1]]],
+  ['空頭價差', '溫和看跌，賺賠都有限', e => [['buy', 'p', e, 0, 1], ['sell', 'p', e, -500, 1]]],
+  ['賣出勒式', '看盤整，區間外風險大', e => [['sell', 'c', e, 1000, 1], ['sell', 'p', e, -1000, 1]]],
+  ['賣出跨式', '看不動，收最多權利金', e => [['sell', 'c', e, 0, 1], ['sell', 'p', e, 0, 1]]],
+  ['鐵兀鷹', '看盤整，虧損有上限', e => [['sell', 'c', e, 800, 1], ['buy', 'c', e, 1200, 1], ['sell', 'p', e, -800, 1], ['buy', 'p', e, -1200, 1]]],
+  ['蝶式', '押收在中間，成本低', e => [['buy', 'c', e, -500, 1], ['sell', 'c', e, 0, 2], ['buy', 'c', e, 500, 1]]],
+  ['時間價差', '賺近月較快流失的時間價值', e => { const far = codes.find(c => /^\d{6}$/.test(c) && c > e) || e; return [['sell', 'c', e, 0, 1], ['buy', 'c', far, 0, 1]]; }]
+];
+const mkLeg = (side, type, exp, k, q) => { const l = { side, type, exp, k: snap(exp, k), q }; l.px = marketPx(l) || 0; return l; };
+const fromPreset = i => PRESETS[i][2](monthly).map(([s, t, e, off, q]) => mkLeg(s, t, e, CH[e].F + off, q));
+
+const costOf = legs => legs.reduce((a, l) => a + l.q * st.fee + Math.round(l.px * PV * l.q * st.tax), 0);
+// position P&L at index S, valuation time t, IV shift dv
+function value(legs, S, t, dv) {
+  let pnl = 0;
+  for (const l of legs) {
+    const c = CH[l.exp], T = Math.max(expTime(c.expiry) - t, 0) / YR;
+    pnl += (l.side === 'buy' ? 1 : -1) * (b76(l.type, Math.max(S + c.basis, 1), l.k, T, legIv(l) + dv).px - l.px) * PV * l.q;
+  }
+  return pnl - costOf(legs);
+}
+
+const KEY = 'txo-calc-v2';
+let st = null;
+try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!st || !Array.isArray(st.legs)) {
+  st = { legs: [], preset: 5, level: 'init', fee: 0, tax: 0.001, useC: true, days: 0, ivs: 0 };
+  try { const v1 = JSON.parse(localStorage.getItem('txo-calc-v1')); if (v1) { st.fee = +v1.fee || 0; if (v1.tax !== '' && v1.tax != null) st.tax = +v1.tax; } } catch (e) {}
+  st.legs = fromPreset(5);
+}
+st.legs = st.legs.filter(l => CH[l.exp]).map(l => ({ ...l, k: CH[l.exp].byK[l.k] ? l.k : snap(l.exp, l.k) })); // drop expired series
+if (st.preset == null) st.preset = null;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+// undo: snapshots of the committed state taken right before each change
+const hist = [];
+let last = '';
+const snapNow = () => JSON.stringify({ legs: st.legs, preset: st.preset });
+const push = () => { if (hist[hist.length - 1] !== last) hist.push(last); if (hist.length > 60) hist.shift(); $('undo').disabled = false; };
+
+const stat = (k, v) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+$('stats').innerHTML = stat('加權指數', nf2.format(S0)) + stat('臺指期近月', M.futures ? nf.format(M.futures.settle) : '—')
+  + stat('行情日期', `${M.tradeDate} 盤後`) + stat('A 值原始保證金', nf.format(M.margin.A.init)) + stat('保證金公告', M.margin.date || '—');
+
+function mini(i) {
+  const legs = fromPreset(i), tE = Math.min(...legs.map(l => expTime(CH[l.exp].expiry)));
+  const be = [];
+  for (let d = -0.25, p = null; d <= 0.25; d += 0.005) { const v = value(legs, S0 * (1 + d), tE, 0); if (p !== null && Math.sign(v) !== Math.sign(p)) be.push(Math.abs(d) * S0); p = v; }
+  const span = Math.max(S0 * 0.05, ...legs.map(l => Math.abs(l.k - S0) * 1.6), ...be.map(v => v * 1.3));
+  const ys = Array.from({ length: 49 }, (_, j) => value(legs, S0 - span + 2 * span * j / 48, tE, 0));
+  const a = Math.max(...ys.map(Math.abs)) || 1, W = 140, H = 40;
+  const pts = ys.map((v, j) => `${(j / 48 * W).toFixed(1)},${(H / 2 - v / a * (H / 2 - 3)).toFixed(1)}`).join(' ');
+  const pl = (c, clip) => `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round" clip-path="url(#${clip})"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="mu${i}"><rect width="${W}" height="${H / 2}"/></clipPath><clipPath id="md${i}"><rect y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
+    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-opacity=".4" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${pl('var(--up)', 'mu' + i)}${pl('var(--down)', 'md' + i)}</svg>`;
+}
+$('presets').innerHTML = PRESETS.map((p, i) => `<button type="button" class="strat" data-p="${i}" aria-pressed="false">${mini(i)}<b>${p[0]}</b><span>${p[1]}</span></button>`).join('');
+const markPreset = () => { for (const b of $('presets').children) b.setAttribute('aria-pressed', String(+b.dataset.p === st.preset)); };
+
+$('level').value = st.level; $('fee').value = st.fee; $('tax').value = st.tax; $('usec').checked = st.useC; $('ivs').value = st.ivs;
+
+const SIDE = { buy: '買進', sell: '賣出' }, TYPE = { c: '買權', p: '賣權' };
+const mmdd = c => `${+CH[c].expiry.slice(4, 6)}/${+CH[c].expiry.slice(6)}`;
+const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
+const headHtml = (l, i) => `<span class="tag ${l.side === 'sell' ? 'sell' : 'buy'}">${SIDE[l.side]}</span><b>${esc(l.q)} 口 ${nf.format(l.k)} ${TYPE[l.type]}</b>
+  <span class="m">${esc(mmdd(l.exp))} 到期 · IV ${(legIv(l) * 100).toFixed(1)}% · ${l.side === 'sell' ? '收' : '付'} ${money(l.px * PV * l.q)}</span>
+  <button type="button" class="x" id="leg${i}-del" data-del aria-label="刪除第 ${i + 1} 腳">×</button>`;
+function renderLegs() {
+  const seg = (i, f, opts, cur, lab) => `<div class="f"><span class="lab" id="leg${i}-${f}-l">${lab}</span><div class="seg" role="group" aria-labelledby="leg${i}-${f}-l">${opts.map(([v, t]) => `<button type="button" id="leg${i}-${f}-${v}" data-seg="${f}" data-v="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div></div>`;
+  const stepper = (i, f, lab, ctl) => `<div class="f"><label for="leg${i}-${f}">${lab}</label><div class="step"><button type="button" id="leg${i}-${f}-dn" data-step="${f}" data-d="-1" aria-label="${lab}減少">−</button>${ctl}<button type="button" id="leg${i}-${f}-up" data-step="${f}" data-d="1" aria-label="${lab}增加">+</button></div></div>`;
+  $('legs').innerHTML = st.legs.length ? st.legs.map((l, i) => `<div class="leg" data-i="${i}"><div class="lh">${headHtml(l, i)}</div><div class="lf">
+    ${seg(i, 'side', [['buy', '買進'], ['sell', '賣出']], l.side, '買或賣')}
+    ${seg(i, 'type', [['c', '買權 Call'], ['p', '賣權 Put']], l.type, '種類')}
+    <div class="f"><label for="leg${i}-exp">到期日</label><select id="leg${i}-exp" data-f="exp">${codes.map(c => opt(c, `${mmdd(c)}（${c}）`, l.exp)).join('')}</select></div>
+    ${stepper(i, 'k', '履約價', `<select id="leg${i}-k" data-f="k">${CH[l.exp].ks.map(k => opt(k, nf.format(k), l.k)).join('')}</select>`)}
+    ${stepper(i, 'q', '口數', `<input id="leg${i}-q" data-f="q" type="number" min="1" step="1" inputmode="numeric" value="${esc(l.q)}">`)}
+    <div class="f"><label for="leg${i}-px">權利金（點）</label><input id="leg${i}-px" data-f="px" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(l.px)}"></div>
+  </div></div>`).join('') : '<p class="empty">還沒有部位。選上面的策略卡片，或按「加一腳」。</p>';
+}
+
+let geo = null;
+function draw() {
+  const legs = st.legs, svg = $('chart');
+  markPreset();
+  last = snapNow();
+  if (!legs.length) {
+    geo = null;
+    $('figs').innerHTML = ''; svg.innerHTML = ''; $('tip').style.display = 'none';
+    $('cap').textContent = '加入部位後，這裡會畫出損益圖。';
+    $('mlist').innerHTML = '<p class="hint">沒有部位。</p>'; $('greeks').innerHTML = ''; $('tb').innerHTML = '';
+    save(); return;
+  }
+  const tExp = Math.min(...legs.map(l => expTime(CH[l.exp].expiry)));
+  const maxD = Math.max(0, Math.floor((tExp - T0) / 864e5));
+  $('days').max = maxD; st.days = Math.min(st.days, maxD); $('days').value = st.days;
+  const tN = T0 + st.days * 864e5, dv = st.ivs / 100;
+  $('daysv').textContent = st.days ? `T+${st.days}（${md(tN)}）` : '今天';
+  $('ivsv').textContent = st.ivs ? `${st.ivs > 0 ? '+' : '−'}${Math.abs(st.ivs)} 個百分點` : '不變';
+  const nLab = st.days ? `T+${st.days}` : '今天';
+  const atExp = S => value(legs, S, tExp, dv), atN = S => value(legs, S, tN, dv);
+
+  // extremes and breakevens of the expiry curve
+  const ks = legs.map(l => l.k), step = S0 / 2000;
+  let mx = -Infinity, mn = Infinity, prev = null;
+  const be = [];
+  for (let S = S0 * 0.5; S <= S0 * 1.5; S += step) {
+    const v = atExp(S); mx = Math.max(mx, v); mn = Math.min(mn, v);
+    if (prev && prev[1] !== 0 && Math.sign(prev[1]) !== Math.sign(v)) be.push(prev[0] + (S - prev[0]) * -prev[1] / (v - prev[1]));
+    prev = [S, v];
+  }
+  const hiSlope = atExp(S0 * 3) - atExp(S0 * 2.9), lo0 = atExp(1);
+  mx = Math.max(mx, lo0); mn = Math.min(mn, lo0);
+  if (hiSlope > 1) mx = Infinity;
+  if (hiSlope < -1) mn = -Infinity;
+
+  const mg = margin(legs.map(l => ({ ...l, expiry: CH[l.exp].expiry })), S0, mvals(), st.useC);
+  const net = legs.reduce((a, l) => a + (l.side === 'sell' ? 1 : -1) * l.px * PV * l.q, 0);
+  const G = { delta: 0, gamma: 0, theta: 0, vega: 0 };
+  for (const l of legs) {
+    const c = CH[l.exp], w = (l.side === 'buy' ? 1 : -1) * PV * l.q;
+    const g = b76(l.type, c.F, l.k, Math.max(expTime(c.expiry) - tN, 0) / YR, legIv(l) + dv);
+    G.delta += g.delta * w; G.gamma += g.gamma * w; G.theta += g.theta * w; G.vega += g.vega * w;
+  }
+  const expD = md(tExp);
+  const figs = [
+    ['最大獲利', money(mx), `${expD} 到期時`, 'pos'],
+    ['最大虧損', mn > -0.5 ? 'NT$0' : money(-mn), `${expD} 到期時`, mn < -0.5 ? 'neg' : ''],
+    ['損益兩平', be.length ? be.map(v => nf.format(v)).join(' / ') : '無', '到期時的加權指數', be.length > 1 ? 'sm' : ''],
+    [net >= 0 ? '權利金淨收' : '權利金淨付', money(Math.abs(net)), net >= 0 ? '進場先收到' : '進場先付出', ''],
+    ['保證金', money(mg.total), { init: '原始', maint: '維持', clear: '結算' }[lv()] + '保證金，依組合規則', ''],
+    ['手續費與稅', money(costOf(legs)), '已計入損益', '']
+  ];
+  $('figs').innerHTML = figs.map(([k, v, s, c]) => `<div class="fig"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join('');
+
+  // chart
+  const w = svg.clientWidth || 600, h = svg.clientHeight || 300, pad = { l: 54, r: 12, t: 24, b: 28 };
+  const span = Math.max(S0 * 0.05, ...ks.map(k => Math.abs(k - S0) * 1.4), ...be.map(v => Math.abs(v - S0) * 1.15));
+  const lo = S0 - span, hi = S0 + span;
+  const xs = Array.from({ length: 161 }, (_, i) => lo + (hi - lo) * i / 160);
+  const ye = xs.map(atExp), yn = xs.map(atN);
+  let ymin = Math.min(0, ...ye, ...yn), ymax = Math.max(0, ...ye, ...yn);
+  const yr0 = (ymax - ymin) || 1; ymin -= yr0 * 0.04; ymax += yr0 * 0.08;
+  const yr = ymax - ymin;
+  const X = v => pad.l + (v - lo) / (hi - lo) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (ymax - v) / yr * (h - pad.t - pad.b);
+  const line = ys => xs.map((x, i) => `${X(x).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+  const z = Y(0), area = `M${X(lo)},${z} L${line(ye).split(' ').join(' L')} L${X(hi)},${z}Z`;
+  const nice = r => { const p = 10 ** Math.floor(Math.log10(r)), f = r / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
+  const fmtK = v => Math.abs(v) < 0.5 ? '0' : (v > 0 ? '+' : '−') + nf.format(Math.abs(v) / 1000) + 'k';
+  const ys = nice(yr / 4), xst = nice((hi - lo) / 5);
+  let grid = '';
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax; v += ys) grid += `<line x1="${pad.l}" x2="${w - pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmtK(v)}</text>`;
+  for (let v = Math.ceil(lo / xst) * xst; v <= hi; v += xst) if (Math.abs(X(v) - X(S0)) > 34) grid += `<text x="${X(v)}" y="${h - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">${nf.format(v)}</text>`;
+  const kl = [...new Set(ks)].map(k => `<line x1="${X(k)}" x2="${X(k)}" y1="${h - pad.b}" y2="${h - pad.b - 7}" stroke="var(--ink)" stroke-width="2"/>`).join('');
+  const bl = be.map(v => `<circle cx="${X(v)}" cy="${z}" r="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>`).join('');
+  const dyE = ye[160] >= yn[160] ? -8 : 16;
+  const endLbl = (ys2, t, col, dy) => `<text x="${w - pad.r - 2}" y="${Math.max(pad.t + 10, Math.min(Y(ys2[160]) + dy, h - pad.b - 12))}" text-anchor="end" font-size="12" font-weight="600" fill="${col}">${t}</text>`;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = `<defs><clipPath id="up"><rect x="0" y="0" width="${w}" height="${z}"/></clipPath><clipPath id="dn"><rect x="0" y="${z}" width="${w}" height="${h}"/></clipPath></defs>
+    ${grid}
+    <path d="${area}" fill="var(--up)" opacity=".14" clip-path="url(#up)"/><path d="${area}" fill="var(--down)" opacity=".14" clip-path="url(#dn)"/>
+    <line x1="${pad.l}" x2="${w - pad.r}" y1="${z}" y2="${z}" stroke="var(--ink)" stroke-opacity=".6"/>
+    <line x1="${X(S0)}" x2="${X(S0)}" y1="${pad.t}" y2="${h - pad.b}" stroke="var(--mute)" stroke-dasharray="4 4"/>
+    <text x="${X(S0)}" y="${pad.t - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">目前 ${nf.format(S0)}</text>
+    ${kl}
+    <polyline points="${line(yn)}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 4"/>
+    <polyline points="${line(ye)}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${bl}${endLbl(ye, '到期', 'var(--ink)', dyE)}${endLbl(yn, nLab, 'var(--acc)', dyE < 0 ? 16 : -8)}<g id="hov"></g>`;
+  geo = { lo, hi, w, h, pad, X, Y, atExp, atN, nLab };
+  $('cap').textContent = `黑線：${expD} 到期的損益；藍色虛線：${nLab} 的理論損益。紅色區域賺、綠色區域賠，圓點是損益兩平，底部短線是各腳履約價。滑過或點圖可看任一指數的損益。`;
+
+  // margin breakdown
+  const legTxt = u => `${u.side === 'sell' ? '賣' : '買'} ${nf.format(u.k)} ${TYPE[u.type]}（${mmdd(u.exp)}）`;
+  $('mlist').innerHTML = mg.items.length ? mg.items.map(it => `<div class="mrow"><b>${it.kind}</b><b>${money(it.m)}</b><span class="d">${esc(it.legs.map(legTxt).join(' ＋ '))}</span><div class="mbar"><i style="width:${mg.total ? (it.m / mg.total * 100).toFixed(1) : 0}%"></i></div></div>`).join('')
+    + `<div class="tot"><span>合計需要</span><b>${money(mg.total)}</b></div>` : '<p class="hint">全部是買方部位，不需保證金，只付權利金。</p>';
+
+  const gk = [
+    ['Delta', '方向', G.delta, `${signed(G.delta)}／點`, `指數每漲 1 點的損益，約當 ${(G.delta / 200).toFixed(2)} 口臺指期`],
+    ['Gamma', '加速度', G.gamma, `${signed(G.gamma * 100)}／點`, '指數每漲 100 點，上面的 Delta 會變多少'],
+    ['Theta', '時間', G.theta, `${signed(G.theta)}／天`, '其他不變，每過一天賺或賠的時間價值'],
+    ['Vega', '波動率', G.vega, signed(G.vega), 'IV 每升 1 個百分點的損益']
+  ];
+  $('greeks').innerHTML = gk.map(([k, n, raw, v, s]) => `<div class="g"><div class="n">${k} · ${n}</div><div class="v ${sgn(raw)}">${v}</div><p>${s}</p></div>`).join('');
+
+  // scenario rows with diverging bars
+  const rows = [-0.05, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.05].map(d => { const S = S0 * (1 + d); return [d, S, atExp(S), atN(S)]; });
+  const amax = Math.max(1, ...rows.flatMap(r => [Math.abs(r[2]), Math.abs(r[3])]));
+  const bar = v => { const p = Math.min(50, Math.abs(v) / amax * 50).toFixed(1); return `<div class="trk"><i style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${p}%;background:var(${v >= 0 ? '--up' : '--down'})"></i></div>`; };
+  $('tb').innerHTML = `<div class="h">加權指數</div><div class="h">漲跌</div><div class="h">到期（${expD}）</div><div class="h">${nLab}</div>`
+    + rows.map(([d, S, a, b]) => { const n = d === 0 ? ' now' : ''; return `<div class="${n}">${nf.format(S)}</div><div class="${n}">${pct(d)}</div><div class="cell"><b class="${sgn(a)}">${signed(a)}</b>${bar(a)}</div><div class="cell"><b class="${sgn(b)}">${signed(b)}</b>${bar(b)}</div>`; }).join('');
+  save();
+}
+
+// chart readout on hover / tap
+const svgEl = $('chart'), tip = $('tip');
+function hover(e) {
+  if (!geo) return;
+  const { lo, hi, pad, w, h, X, Y } = geo, r = svgEl.getBoundingClientRect();
+  const S = Math.min(hi, Math.max(lo, lo + (e.clientX - r.left - pad.l) / (w - pad.l - pad.r) * (hi - lo)));
+  const a = geo.atExp(S), b = geo.atN(S), px = X(S);
+  $('hov').innerHTML = `<line x1="${px}" x2="${px}" y1="${pad.t}" y2="${h - pad.b}" stroke="var(--ink)" stroke-opacity=".35"/><circle cx="${px}" cy="${Y(b)}" r="4.5" fill="var(--acc)"/><circle cx="${px}" cy="${Y(a)}" r="4.5" fill="var(--ink)"/>`;
+  tip.innerHTML = `<b>指數 ${nf.format(S)}</b>（${pct(S / S0 - 1)}）<br>到期　<b class="${sgn(a)}">${signed(a)}</b><br>${geo.nLab}　<b class="${sgn(b)}">${signed(b)}</b>`;
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth;
+  tip.style.left = (px + 14 + tw > w ? Math.max(0, px - 14 - tw) : px + 14) + 'px';
+  tip.style.top = pad.t + 'px';
+}
+svgEl.addEventListener('pointermove', hover);
+svgEl.addEventListener('pointerdown', hover);
+svgEl.addEventListener('pointerleave', () => { tip.style.display = 'none'; const g = $('hov'); if (g) g.innerHTML = ''; });
+
+const refocus = id => { const el = id && $(id); if (el) el.focus(); };
+$('presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; push(); st.preset = +b.dataset.p; st.legs = fromPreset(st.preset); renderLegs(); draw(); });
+$('add').addEventListener('click', () => { push(); const l = st.legs[st.legs.length - 1]; st.legs.push(mkLeg('buy', 'c', l ? l.exp : monthly, l ? l.k : CH[monthly].F, 1)); st.preset = null; renderLegs(); draw(); });
+$('clear').addEventListener('click', () => { if (!st.legs.length) return; push(); st.legs = []; st.preset = null; renderLegs(); draw(); });
+$('undo').addEventListener('click', () => {
+  const cur = snapNow();
+  while (hist.length) { const s = hist.pop(); if (s !== cur) { const o = JSON.parse(s); st.legs = o.legs; st.preset = o.preset; break; } }
+  $('undo').disabled = !hist.length; renderLegs(); draw();
+});
+$('legs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.closest('.leg').dataset.i, l = st.legs[i];
+  if (b.hasAttribute('data-del')) { push(); st.legs.splice(i, 1); }
+  else if (b.dataset.seg) {
+    const f = b.dataset.seg; if (l[f] === b.dataset.v) return;
+    push(); l[f] = b.dataset.v; if (f === 'type') l.px = marketPx(l) || 0;
+  } else if (b.dataset.step === 'k') {
+    const ks = CH[l.exp].ks, j = ks.indexOf(l.k) + +b.dataset.d; if (j < 0 || j >= ks.length) return;
+    push(); l.k = ks[j]; l.px = marketPx(l) || 0;
+  } else if (b.dataset.step === 'q') {
+    const q = l.q + +b.dataset.d; if (q < 1) return; push(); l.q = q;
+  } else return;
+  st.preset = null; renderLegs(); draw(); refocus(b.id);
+});
+$('legs').addEventListener('change', e => {
+  const f = e.target.dataset.f;
+  if (f !== 'exp' && f !== 'k') return;
+  push();
+  const l = st.legs[+e.target.closest('.leg').dataset.i];
+  l[f] = f === 'k' ? +e.target.value : e.target.value;
+  if (f === 'exp') l.k = snap(l.exp, l.k);
+  l.px = marketPx(l) || 0; // re-price from settlement whenever the contract changes
+  st.preset = null; renderLegs(); draw(); refocus(e.target.id);
+});
+$('legs').addEventListener('focusin', e => { const f = e.target.dataset.f; if (f === 'q' || f === 'px') push(); });
+$('legs').addEventListener('input', e => {
+  const f = e.target.dataset.f;
+  if (f !== 'q' && f !== 'px') return;
+  const v = parseFloat(e.target.value), leg = e.target.closest('.leg'), i = +leg.dataset.i, l = st.legs[i];
+  if (!Number.isFinite(v) || v < 0) return;
+  l[f] = f === 'q' ? Math.max(1, Math.round(v)) : v; st.preset = null;
+  leg.querySelector('.lh').innerHTML = headHtml(l, i); draw();
+});
+for (const id of ['level', 'fee', 'tax', 'usec', 'days', 'ivs']) $(id).addEventListener('input', () => {
+  st.level = $('level').value; st.fee = parseFloat($('fee').value) || 0; st.tax = parseFloat($('tax').value) || 0;
+  st.useC = $('usec').checked; st.days = +$('days').value; st.ivs = +$('ivs').value;
+  draw();
+});
+renderLegs();
+const ro = new ResizeObserver(draw); ro.observe(svgEl);
+draw();
+}
+}
+</script>
+</body>
+</html>
