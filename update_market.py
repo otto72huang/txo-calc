@@ -65,7 +65,8 @@ def latest_trading_day():
     for _ in range(10):
         if day.weekday() < 5:
             rows = csv_rows("https://www.taifex.com.tw/cht/3/optDataDown", "TXO", day)
-            if rows:
+            # before ~15:00 today's file already holds night-session rows but no regular-session settlement yet
+            if chain(rows):
                 return day, rows
         day -= dt.timedelta(days=1)
     raise RuntimeError("no TXO data in the last 10 days")
